@@ -57,15 +57,22 @@ def main():
     # 🔥 Execute tool calls if present
     if message.tool_calls:
         for tc in message.tool_calls:
-            args = json.loads(tc.function.arguments)
+            raw_args = tc.function.arguments
+
+            # OpenRouter may return dict OR JSON string
+            if isinstance(raw_args, str):
+                args = json.loads(raw_args)
+            else:
+                args = raw_args
 
             if tc.function.name == "Read":
                 with open(args["file_path"]) as f:
                     print(f.read())
                 return  # important: stop after executing tool
 
-    # TODO: Uncomment the following line to pass the first stage
-    print(message.content)
+    # If no tool call happened, print normal content
+    if message.content:
+        print(message.content)
 
 
 if __name__ == "__main__":
