@@ -43,34 +43,45 @@ def main():
                 },
             }
         ],
-        max_tokens=20,  # keep tiny
+        max_tokens=20,
     )
 
-    if not chat.choices or len(chat.choices) == 0:
+    if not chat.choices:
         raise RuntimeError("no choices in response")
 
-    # You can use print statements as follows for debugging, they'll be visible when running tests.
+    # Debug logs go to stderr (safe for tests)
     print("Logs from your program will appear here!", file=sys.stderr)
 
     message = chat.choices[0].message
 
-    # 🔥 Execute tool calls if present
-    if message.tool_calls:
+    # ✅ Handle tool calls safely
+    if getattr(message, "tool_calls", None):
         for tc in message.tool_calls:
-            raw_args = tc.function.arguments
+            raw_args = getattr(tc.function, "arguments", None)
 
-            # OpenRouter may return dict OR JSON string
-            if isinstance(raw_args, str):
-                args = json.loads(raw_args)
+            # Skip if arguments missing
+            if not raw_args:
+                continue
+
+            # Parse safely
+            if isinstance(raw_args, dict):
+                args_dict = raw_args
+            elif isinstance(raw_args, str):
+                try:
+                    args_dict = json.loads(raw_args)
+                except json.JSONDecodeError:
+                    continue
             else:
-                args = raw_args
+                continue
 
             if tc.function.name == "Read":
-                with open(args["file_path"]) as f:
-                    print(f.read())
-                return  # important: stop after executing tool
+                file_path = args_dict.get("file_path")
+                if file_path and os.path.exists(file_path):
+                    with open(file_path, "r") as f:
+                        print(f.read())
+                    return
 
-    # If no tool call happened, print normal content
+    # If no tool executed, print normal response
     if message.content:
         print(message.content)
 
