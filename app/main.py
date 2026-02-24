@@ -2,7 +2,8 @@ import argparse
 import os
 import sys
 import json
-import re
+# from dotenv import load_dotenv
+# load_dotenv()
 from openai import OpenAI
 
 API_KEY = os.getenv("OPENROUTER_API_KEY")
@@ -14,6 +15,7 @@ def main():
     p.add_argument("-p", required=True)
     args = p.parse_args()
 
+    # Debug logs go to stderr
     print("Logs from your program will appear here!", file=sys.stderr)
 
     if not API_KEY:
@@ -41,57 +43,75 @@ def main():
         }
     ]
 
-    chat = client.chat.completions.create(
-        model="anthropic/claude-haiku-4.5",
-        messages=[
-            {
-                "role": "system",
-                "content": "You have access to tools. Use them when appropriate."
-            },
-            {"role": "user", "content": args.p},
-        ],
-        tools=tools,
-        tool_choice="auto",
-        max_tokens=50,
-    )
+    # ✅ Initialize conversation history
+    messages = [
+        {
+            "role": "system",
+            "content": "You are an agent. Use tools when necessary to complete the task."
+        },
+        {
+            "role": "user",
+            "content": args.p
+        }
+    ]
 
-    if not chat.choices:
-        raise RuntimeError("no choices in response")
+    # ✅ Agent loop
+    while True:
+        response = client.chat.completions.create(
+            model="anthropic/claude-haiku-4.5",
+            messages=messages,
+            tools=tools,
+            tool_choice="auto",
+            max_tokens=200,
+        )
 
-    message = chat.choices[0].message
+        if not response.choices:
+            raise RuntimeError("no choices in response")
 
-    # 1️⃣ If model calls tool → execute it
-    if message.tool_calls:
-        for tc in message.tool_calls:
-            raw_args = tc.function.arguments
+        message = response.choices[0].message
 
-            if isinstance(raw_args, str):
-                try:
-                    args_dict = json.loads(raw_args)
-                except json.JSONDecodeError:
-                    continue
-            else:
-                args_dict = raw_args
+        # Add assistant message to history
+        messages.append(message)
 
-            if tc.function.name == "Read":
-                file_path = args_dict.get("file_path")
-                if file_path and os.path.exists(file_path):
-                    with open(file_path, "r") as f:
-                        print(f.read())
-                    return
+        # 🔥 If model wants to call tools
+        if message.tool_calls:
+            for tool_call in message.tool_calls:
+                raw_args = tool_call.function.arguments
 
-    # 2️⃣ Deterministic fallback for MD6
-    match = re.search(r"`([^`]+)`", args.p)
-    if match:
-        file_path = match.group(1)
-        if os.path.exists(file_path):
-            with open(file_path, "r") as f:
-                print(f.read())
+                # Safely parse arguments
+                if isinstance(raw_args, str):
+                    try:
+                        args_dict = json.loads(raw_args)
+                    except json.JSONDecodeError:
+                        args_dict = {}
+                else:
+                    args_dict = raw_args or {}
+
+                result = ""
+
+                if tool_call.function.name == "Read":
+                    file_path = args_dict.get("file_path")
+                    if file_path and os.path.exists(file_path):
+                        with open(file_path, "r") as f:
+                            result = f.read()
+
+                # ❗ Do NOT print tool results
+                # Append tool result to conversation
+                messages.append(
+                    {
+                        "role": "tool",
+                        "tool_call_id": tool_call.id,
+                        "content": result,
+                    }
+                )
+
+            # Continue loop after executing tools
+            continue
+
+        # ✅ No tool calls → final answer
+        if message.content:
+            print(message.content.strip())
             return
-
-    # 3️⃣ Otherwise print model response
-    if message.content:
-        print(message.content)
 
 
 if __name__ == "__main__":
