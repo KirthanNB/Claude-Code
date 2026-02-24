@@ -1,7 +1,8 @@
 import argparse
 import os
 import sys
-
+from dotenv import load_dotenv
+load_dotenv()
 from openai import OpenAI
 
 API_KEY = os.getenv("OPENROUTER_API_KEY")
@@ -19,8 +20,9 @@ def main():
     client = OpenAI(api_key=API_KEY, base_url=BASE_URL)
 
     chat = client.chat.completions.create(
-        model="anthropic/claude-haiku-4.5",
-        messages=[{"role": "user", "content": args.p}],
+    model="anthropic/claude-3-haiku",
+    messages=[{"role": "user", "content": args.p}],
+    max_tokens=20,  # keep tiny
     )
 
     if not chat.choices or len(chat.choices) == 0:
@@ -30,7 +32,7 @@ def main():
     print("Logs from your program will appear here!", file=sys.stderr)
 
     # TODO: Uncomment the following line to pass the first stage
-    # print(chat.choices[0].message.content)
+    print(chat.choices[0].message.content)
 
 
 if __name__ == "__main__":
