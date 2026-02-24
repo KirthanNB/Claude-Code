@@ -21,9 +21,14 @@ def main():
     client = OpenAI(api_key=API_KEY, base_url=BASE_URL)
 
     chat = client.chat.completions.create(
-        # model="anthropic/claude-3-haiku",
         model="anthropic/claude-haiku-4.5",
-        messages=[{"role": "user", "content": args.p}],
+        messages=[
+            {
+                "role": "system",
+                "content": "You are a helpful assistant. If the user asks about the contents of a file, you MUST call the Read function to retrieve it. Do not answer from memory."
+            },
+            {"role": "user", "content": args.p},
+        ],
         tools=[
             {
                 "type": "function",
@@ -43,45 +48,32 @@ def main():
                 },
             }
         ],
-        max_tokens=20,
+        max_tokens=50,
     )
 
     if not chat.choices:
         raise RuntimeError("no choices in response")
 
-    # Debug logs go to stderr (safe for tests)
     print("Logs from your program will appear here!", file=sys.stderr)
 
     message = chat.choices[0].message
 
-    # ✅ Handle tool calls safely
-    if getattr(message, "tool_calls", None):
+    # Handle tool calls
+    if message.tool_calls:
         for tc in message.tool_calls:
-            raw_args = getattr(tc.function, "arguments", None)
+            raw_args = tc.function.arguments
 
-            # Skip if arguments missing
-            if not raw_args:
-                continue
-
-            # Parse safely
-            if isinstance(raw_args, dict):
-                args_dict = raw_args
-            elif isinstance(raw_args, str):
-                try:
-                    args_dict = json.loads(raw_args)
-                except json.JSONDecodeError:
-                    continue
+            if isinstance(raw_args, str):
+                args_dict = json.loads(raw_args)
             else:
-                continue
+                args_dict = raw_args
 
             if tc.function.name == "Read":
-                file_path = args_dict.get("file_path")
-                if file_path and os.path.exists(file_path):
-                    with open(file_path, "r") as f:
-                        print(f.read())
-                    return
+                with open(args_dict["file_path"], "r") as f:
+                    print(f.read())
+                return
 
-    # If no tool executed, print normal response
+    # If no tool call, print normal content
     if message.content:
         print(message.content)
 
