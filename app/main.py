@@ -1,6 +1,7 @@
 import argparse
 import os
 import sys
+import json
 # from dotenv import load_dotenv
 # load_dotenv()
 from openai import OpenAI
@@ -20,10 +21,10 @@ def main():
     client = OpenAI(api_key=API_KEY, base_url=BASE_URL)
 
     chat = client.chat.completions.create(
-    # model="anthropic/claude-3-haiku",
-    model="anthropic/claude-haiku-4.5",
-    messages=[{"role": "user", "content": args.p}],
-    tools=[
+        # model="anthropic/claude-3-haiku",
+        model="anthropic/claude-haiku-4.5",
+        messages=[{"role": "user", "content": args.p}],
+        tools=[
             {
                 "type": "function",
                 "function": {
@@ -42,7 +43,7 @@ def main():
                 },
             }
         ],
-    max_tokens=20,  # keep tiny
+        max_tokens=20,  # keep tiny
     )
 
     if not chat.choices or len(chat.choices) == 0:
@@ -51,8 +52,20 @@ def main():
     # You can use print statements as follows for debugging, they'll be visible when running tests.
     print("Logs from your program will appear here!", file=sys.stderr)
 
+    message = chat.choices[0].message
+
+    # 🔥 Execute tool calls if present
+    if message.tool_calls:
+        for tc in message.tool_calls:
+            args = json.loads(tc.function.arguments)
+
+            if tc.function.name == "Read":
+                with open(args["file_path"]) as f:
+                    print(f.read())
+                return  # important: stop after executing tool
+
     # TODO: Uncomment the following line to pass the first stage
-    print(chat.choices[0].message.content)
+    print(message.content)
 
 
 if __name__ == "__main__":
