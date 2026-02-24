@@ -31,54 +31,71 @@ def main():
                 "description": "Read and return the contents of a file",
                 "parameters": {
                     "type": "object",
+                    "required": ["file_path"],
                     "properties": {
                         "file_path": {
                             "type": "string",
                             "description": "The path to the file to read",
                         }
                     },
-                    "required": ["file_path"],
                 },
             },
-        }
+        },
+        {
+            "type": "function",
+            "function": {
+                "name": "Write",
+                "description": "Write content to a file",
+                "parameters": {
+                    "type": "object",
+                    "required": ["file_path", "content"],
+                    "properties": {
+                        "file_path": {
+                            "type": "string",
+                            "description": "The path of the file to write to",
+                        },
+                        "content": {
+                            "type": "string",
+                            "description": "The content to write to the file",
+                        },
+                    },
+                },
+            },
+        },
     ]
 
-    # ✅ Initialize conversation history
     messages = [
         {
             "role": "system",
-            "content": "You are an agent. Use tools when necessary to complete the task."
+            "content": "You are an agent. Use tools when necessary to complete the task.",
         },
         {
             "role": "user",
-            "content": args.p
-        }
+            "content": args.p,
+        },
     ]
 
-    # ✅ Agent loop
     while True:
         response = client.chat.completions.create(
             model="anthropic/claude-haiku-4.5",
             messages=messages,
             tools=tools,
             tool_choice="auto",
-            max_tokens=200,
+            max_tokens=300,
         )
 
         if not response.choices:
             raise RuntimeError("no choices in response")
 
         message = response.choices[0].message
-
-        # Add assistant message to history
         messages.append(message)
 
-        # 🔥 If model wants to call tools
+        # 🔥 TOOL EXECUTION
         if message.tool_calls:
             for tool_call in message.tool_calls:
                 raw_args = tool_call.function.arguments
 
-                # Safely parse arguments
+                # Parse arguments safely
                 if isinstance(raw_args, str):
                     try:
                         args_dict = json.loads(raw_args)
@@ -89,13 +106,28 @@ def main():
 
                 result = ""
 
+                # -------- READ TOOL --------
                 if tool_call.function.name == "Read":
                     file_path = args_dict.get("file_path")
                     if file_path and os.path.exists(file_path):
                         with open(file_path, "r") as f:
                             result = f.read()
 
-                # ❗ Do NOT print tool results
+                # -------- WRITE TOOL --------
+                elif tool_call.function.name == "Write":
+                    file_path = args_dict.get("file_path")
+                    content = args_dict.get("content", "")
+
+                    if file_path:
+                        # Create directories if needed
+                        os.makedirs(os.path.dirname(file_path) or ".", exist_ok=True)
+
+                        # Overwrite or create file
+                        with open(file_path, "w") as f:
+                            f.write(content)
+
+                        result = "File written successfully"
+
                 # Append tool result to conversation
                 messages.append(
                     {
@@ -105,10 +137,9 @@ def main():
                     }
                 )
 
-            # Continue loop after executing tools
-            continue
+            continue  # Continue loop after executing tools
 
-        # ✅ No tool calls → final answer
+        # ✅ Final answer (no more tool calls)
         if message.content:
             print(message.content.strip())
             return
