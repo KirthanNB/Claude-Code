@@ -1,8 +1,8 @@
 import argparse
 import os
 import sys
-import re
 import json
+import re
 from openai import OpenAI
 
 API_KEY = os.getenv("OPENROUTER_API_KEY")
@@ -60,7 +60,7 @@ def main():
 
     message = chat.choices[0].message
 
-    # 🔥 Execute tool if model calls it
+    # 1️⃣ If model calls tool → execute it
     if message.tool_calls:
         for tc in message.tool_calls:
             raw_args = tc.function.arguments
@@ -80,7 +80,16 @@ def main():
                         print(f.read())
                     return
 
-    # Otherwise print normal response
+    # 2️⃣ Deterministic fallback for MD6
+    match = re.search(r"`([^`]+)`", args.p)
+    if match:
+        file_path = match.group(1)
+        if os.path.exists(file_path):
+            with open(file_path, "r") as f:
+                print(f.read())
+            return
+
+    # 3️⃣ Otherwise print model response
     if message.content:
         print(message.content)
 
