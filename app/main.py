@@ -25,7 +25,7 @@ def main():
         messages=[
             {
                 "role": "system",
-                "content": "You are a helpful assistant. If the user asks about the contents of a file, you MUST call the Read function to retrieve it. Do not answer from memory."
+                "content": "If the user asks about the contents of a file, you MUST call the Read function to retrieve it."
             },
             {"role": "user", "content": args.p},
         ],
@@ -48,6 +48,7 @@ def main():
                 },
             }
         ],
+        tool_choice="auto",
         max_tokens=50,
     )
 
@@ -58,22 +59,29 @@ def main():
 
     message = chat.choices[0].message
 
-    # Handle tool calls
     if message.tool_calls:
         for tc in message.tool_calls:
             raw_args = tc.function.arguments
 
-            if isinstance(raw_args, str):
-                args_dict = json.loads(raw_args)
-            else:
+            # 🔥 SAFEST POSSIBLE PARSING
+            if not raw_args:
+                continue
+
+            if isinstance(raw_args, dict):
                 args_dict = raw_args
+            else:
+                try:
+                    args_dict = json.loads(raw_args)
+                except json.JSONDecodeError:
+                    continue
 
             if tc.function.name == "Read":
-                with open(args_dict["file_path"], "r") as f:
-                    print(f.read())
-                return
+                file_path = args_dict.get("file_path")
+                if file_path:
+                    with open(file_path, "r") as f:
+                        print(f.read())
+                    return
 
-    # If no tool call, print normal content
     if message.content:
         print(message.content)
 
