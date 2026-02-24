@@ -1,8 +1,8 @@
 import argparse
 import os
 import sys
-from dotenv import load_dotenv
-load_dotenv()
+# from dotenv import load_dotenv
+# load_dotenv()
 from openai import OpenAI
 
 API_KEY = os.getenv("OPENROUTER_API_KEY")
