@@ -2,6 +2,7 @@ import argparse
 import os
 import sys
 import json
+import subprocess
 # from dotenv import load_dotenv
 # load_dotenv()
 from openai import OpenAI
@@ -62,6 +63,23 @@ def main():
                 },
             },
         },
+        {
+            "type": "function",
+            "function": {
+                "name": "Bash",
+                "description": "Execute a shell command",
+                "parameters": {
+                    "type": "object",
+                    "required": ["command"],
+                    "properties": {
+                        "command": {
+                            "type": "string",
+                            "description": "The command to execute",
+                        }
+                    },
+                },
+            },
+        },
     ]
 
     messages = [
@@ -90,12 +108,10 @@ def main():
         message = response.choices[0].message
         messages.append(message)
 
-        # 🔥 TOOL EXECUTION
         if message.tool_calls:
             for tool_call in message.tool_calls:
                 raw_args = tool_call.function.arguments
 
-                # Parse arguments safely
                 if isinstance(raw_args, str):
                     try:
                         args_dict = json.loads(raw_args)
@@ -106,29 +122,41 @@ def main():
 
                 result = ""
 
-                # -------- READ TOOL --------
+                # -------- READ --------
                 if tool_call.function.name == "Read":
                     file_path = args_dict.get("file_path")
                     if file_path and os.path.exists(file_path):
                         with open(file_path, "r") as f:
                             result = f.read()
 
-                # -------- WRITE TOOL --------
+                # -------- WRITE --------
                 elif tool_call.function.name == "Write":
                     file_path = args_dict.get("file_path")
                     content = args_dict.get("content", "")
 
                     if file_path:
-                        # Create directories if needed
                         os.makedirs(os.path.dirname(file_path) or ".", exist_ok=True)
-
-                        # Overwrite or create file
                         with open(file_path, "w") as f:
                             f.write(content)
-
                         result = "File written successfully"
 
-                # Append tool result to conversation
+                # -------- BASH --------
+                elif tool_call.function.name == "Bash":
+                    command = args_dict.get("command")
+                    if command:
+                        try:
+                            completed = subprocess.run(
+                                command,
+                                shell=True,
+                                capture_output=True,
+                                text=True,
+                                cwd=os.getcwd(),  # ensure same directory
+                            )
+                            result = completed.stdout + completed.stderr
+                        except Exception as e:
+                            result = str(e)
+
+                # Append tool result
                 messages.append(
                     {
                         "role": "tool",
@@ -137,9 +165,9 @@ def main():
                     }
                 )
 
-            continue  # Continue loop after executing tools
+            continue  # Continue loop
 
-        # ✅ Final answer (no more tool calls)
+        # No tool calls → final response
         if message.content:
             print(message.content.strip())
             return
