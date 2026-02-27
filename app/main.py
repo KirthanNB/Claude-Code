@@ -3,8 +3,8 @@ import os
 import sys
 import json
 import subprocess
-# from dotenv import load_dotenv
-# load_dotenv()
+from dotenv import load_dotenv
+load_dotenv()
 from openai import OpenAI
 
 API_KEY = os.getenv("OPENROUTER_API_KEY")

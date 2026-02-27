@@ -1,0 +1,1 @@
+Write single file html code to execute complete amazon clone webpage
